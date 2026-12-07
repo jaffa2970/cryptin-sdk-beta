@@ -589,7 +589,7 @@ internal sealed class MainForm : Form
             "Give this dongle a new seed — new 24 words, new PIN — and keep the license.\n" +
             "For dongles set up with the first beta (advisory G2). Decrypt your files\n" +
             "first: the new identity cannot open what the old one encrypted.\n" +
-            "Once a year; it does not use one of the three transfers.");
+            "Once a year; it does not use one of the two transfers.");
 
         tips.SetToolTip(_backup, "Register a second chip on this license. Free, once a year.\n" +
                                  "Needs the 24 words and the backup chip.\n" +
@@ -600,7 +600,7 @@ internal sealed class MainForm : Form
         // retires one.
         tips.SetToolTip(_transfer,
             "Dongle broken, lost or stolen? Move the license onto a new chip.\n" +
-            "Free, three times a year. Needs the 24 words and any spare board.\n" +
+            "Free, twice a year. Needs the 24 words and any spare board.\n" +
             "Afterwards the license is on the new chip ONLY: the old one stops\n" +
             "being authorized. For a second dongle beside a working first one,\n" +
             "use Backup dongle instead.");
@@ -862,7 +862,7 @@ internal sealed class MainForm : Form
     /// other, are both about "a second chip and my 24 words", and do opposite
     /// things to the dongle already on the licence: one keeps it, one retires
     /// it. Someone who reaches for the wrong one finds out at the end, on a
-    /// server call that cannot be taken back and has spent one of three.
+    /// server call that cannot be taken back and has spent one of two.
     ///
     /// Not gated on a connected dongle, and not on an unlocked one. The premise
     /// of the wizard is that the dongle is gone.
@@ -1396,7 +1396,14 @@ internal sealed class MainForm : Form
             _ => "License state unknown",
         };
 
-        _activate.Visible = status.State is LicenseState.NotFound or LicenseState.UnauthorizedDongle;
+        // Not on UnauthorizedDongle. It used to be offered there as "activate a
+        // new license", and since the server refuses a second live licence on
+        // the same seed (IDENTITY_ALREADY_LICENSED) that button can only answer
+        // "This dongle already has an active license". The state is what every
+        // recovery passes through between its two halves -- chip rebuilt, licence
+        // not yet moved -- and on 2026-12-07 it sent us to Activate twice out of
+        // two. Transfer license is the way out, and the line says so.
+        _activate.Visible = status.State is LicenseState.NotFound;
         RestoreSubtitle();
         ApplyState();
 
@@ -1447,6 +1454,20 @@ internal sealed class MainForm : Form
                 : "License valid, but the server returned no token · retry on next start";
             RestoreSubtitle();
             ApplyState();
+            return;
+        }
+
+        // The server has already named the problem, and it is not "no licence":
+        // the chip being empty is a consequence of it, not news. Measured
+        // 2026-12-07 on γ halfway through a recovery: the server said "not
+        // authorized · click Transfer license", and the generic line below
+        // overwrote it with "activate one", which cannot work there. Only a
+        // chip-side verdict the server cannot see (expired, bad signature)
+        // still gets to speak; offline (_licenceStatus null) and NotFound keep
+        // the generic line, which is right for them.
+        if (_licenceStatus is { State: not LicenseState.NotFound }
+            && dongleLicence.Error is not (DongleLicenseError.Expired or DongleLicenseError.InvalidSignature))
+        {
             return;
         }
 

@@ -8,21 +8,27 @@
 > `reset` eseguito col ponte CH343 nella VM, anche col **solo** binario di distribuzione ✅.
 > **Uscita il 2026-11-03** (release `cli-linux-2026-11-03`, tar `37bd4de3…05b8` da `551e75b`); quella release è
 > stata **tolta il 2026-11-04**, tag compreso (Tommy: «teniamo solo l'ultima»).
-> **Release corrente:** [`cli-linux-2026-11-04`](https://github.com/jaffa2970/Crypt-in-BETA/releases/tag/cli-linux-2026-11-04)
-> di Crypt-in-BETA, separata e **non Latest** (la Latest è il pacchetto Windows `beta-2026-11-04b`).
-> - tar `cryptin-linux-x64-2026-11-04-6079e76.tar.gz` `cf86ac30…9d69`, binario `486f03d8…3eb6`, da `6079e76`: `activate`,
->   la ricerca di `recover` corretta;
-> - SBOM `fc9a8b8f…e83e` (8 pacchetti, runtime 9.0.18), anche servita dal sito;
-> - `SHA256SUMS-cli-linux-2026-11-04.txt`;
-> - sorgenti in `cryptin-sdk-beta@570bffc`.
+> La `cli-linux-2026-11-04` (tar `cf86ac30…9d69` da `6079e76`: `activate`, ricerca di `recover` corretta; sorgenti
+> `cryptin-sdk-beta@570bffc`) è stata **tolta il 2026-11-24**, tag compreso.
+> **Release corrente:** [`cli-linux-2026-11-24`](https://github.com/jaffa2970/Crypt-in-BETA/releases/tag/cli-linux-2026-11-24)
+> di Crypt-in-BETA, separata e **non Latest** (la Latest è il pacchetto Windows `beta-2026-11-24`), pubblicata il
+> 2026-11-24 con `dist/pubblica-cli-linux-2026-11-24.sh` lanciato da Tommy:
+> - tar `cryptin-linux-x64-2026-11-24-b49c7d8.tar.gz` `2a9bd516…b855`, binario `7652b000…06cb` (`1.0.0+b49c7d8…`,
+>   runtime 9.0.18), da `b49c7d8`: in più l'avviso «NOT wallet words» di `open-offline`;
+> - SBOM `b5f2a61f…150e` (8 pacchetti), anche servita dal sito;
+> - `SHA256SUMS-cli-linux-2026-11-24.txt` `abaee6a0…6ea5`;
+> - sorgenti in `cryptin-sdk-beta@109b418`. Gli altri file del tar sono byte-identici al 04/11. Prove in §3 (O1-O3).
 >
-> Il sito è stato verificato da fuori lo stesso giorno.
+> Verificata da fuori (asset identici, 11-04 → 404); sito aggiornato da Claudio Siti (cryptin-site `362c6f3`) e
+> verificato da fuori da Krypt lo stesso giorno. ⚠️ `cryptin --version` stampa solo `1.0.0.0`: il commit si legge
+> nell'InformationalVersion; stampato da `--version` nella prossima versione (Tartufo `cd083e41`).
+>
 > Le misure precedenti (α, firmware e formato v1) sono del 5-6/08 e stanno in `STATO_LAVORI.md` §8.
 
 Linux è **la piattaforma per cui questa CLI esiste**: è il deliverable del 30
 settembre ed è il motivo per cui `CryptinSDK` è stata rilicenziata Apache-2.0.
 
-**`activate` (dal 04/11, pubblicato in `cli-linux-2026-11-04`).** Prima il dongle doveva arrivare già attivato
+**`activate` (dal 04/11, pubblicato in `cli-linux-2026-11-04` e nelle successive).** Prima il dongle doveva arrivare già attivato
 da Windows. Il codice nuovo (`Activation.cs`) fa l'attivazione beta
 anonima come l'app, e senza `--replace` tiene una licenza valida già sul chip. ✅ Visto su Windows contro il clone il 04/11: i rifiuti (bloccato, già licenziato, `ALREADY_ACTIVATED` → exit 13)
 e **un'attivazione riuscita** su γ (exit 0, token sul chip, poi cifra e decifra). ✅ **Su Linux il 04/11** (§3, casi
@@ -239,6 +245,26 @@ li raggiunge più (il 04/11: Tartufo, il license-server locale e gli altri, per 
 minuti). Si ripara con `sudo ip addr add <gateway>/<prefisso> dev <bridge>` per ogni rete
 bridge di `docker network inspect`. Per la prossima volta: rendere irraggiungibile solo il
 clone per la CLI (`/etc/hosts` o un namespace di rete), non tutta la VM.
+
+### Avviso «NOT wallet words» di `open-offline` — 24/11, col solo binario del tar `b49c7d8`
+
+Da solo in una cartella vuota, `env -i HOME=… PATH=/usr/bin:/bin`, uid 1000. Il file è un `touch x.crin` vuoto: le
+parole non arrivano mai, conta solo cosa esce prima.
+
+| # | Comando | Atteso | 24/11 |
+|---|---|---|---|
+| O1 | `script -eqc "./cryptin open-offline x.crin" /dev/null`, Ctrl-D | stderr: «These are NOT wallet words - never use them in a wallet, never type a wallet's words here.» **prima** di «type the 24 recovery words…», poi «24 words are needed, there are 0», exit **2** | ✅ |
+| O2 | `./cryptin open-offline x.crin < /dev/null` | solo «24 words are needed, there are 0», **senza** avviso né prompt, exit **2** | ✅ |
+| O3 | `status` con β (`303a:8123`, firmware `a49d6b2`, `/dev/hidraw1` `root plugdev`) bloccata | `dongle: 14C19F22897C`, `state: locked`, exit **4**, nessun PIN | ✅ |
+
+È la prima volta che il ramo `!Console.IsInputRedirected` di `open-offline` gira davvero; quello del PIN di `unlock`
+resta non provato (§1). Nello stesso giro: `activate --boh` → exit 2, `status` senza dongle → exit 3.
+
+⚠️ **`--version` stampa `1.0.0.0`, senza commit**, e `--help` non lo dice. Il `1.0.0+<sha>` sta nell'assembly: si
+legge con `grep -a -o '1\.0\.0+[0-9a-f]*' cryptin`.
+
+⚠️ I `.TXT` del runtime pack nella cache NuGet hanno il bit di esecuzione (`rwxrw-r--`): prima del tar, `chmod 664`,
+o il tar ha modi diversi dal precedente.
 
 ### `reset` — solo con il cavo UART
 

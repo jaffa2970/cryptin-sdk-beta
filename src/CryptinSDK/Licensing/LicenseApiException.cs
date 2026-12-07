@@ -18,7 +18,7 @@ public sealed class LicenseApiException : Exception
 {
     private LicenseApiException(
         string message, HttpStatusCode status, string code, string? reason,
-        string? nextAvailable = null, bool? sameLicence = null)
+        string? nextAvailable = null, bool? sameLicence = null, string? serverMessage = null)
         : base(message)
     {
         Status = status;
@@ -26,6 +26,7 @@ public sealed class LicenseApiException : Exception
         Reason = reason;
         NextAvailable = nextAvailable;
         SameLicence = sameLicence;
+        ServerMessage = serverMessage;
     }
 
     public HttpStatusCode Status { get; }
@@ -80,13 +81,27 @@ public sealed class LicenseApiException : Exception
     /// </summary>
     public bool? SameLicence { get; }
 
+    /// <summary>
+    /// The <c>message</c> of the body: a sentence the server wrote <em>for the
+    /// user</em>, in English, to be shown as it is. Null when absent.
+    ///
+    /// Not the same thing as <c>error</c>, which is an Italian label for logs.
+    /// First carried by 429 <c>RECOVERY_RATE_LIMIT</c> (licence server d057492,
+    /// 2026-11-28): the limit went from three transfers a year to two, and past
+    /// it the way forward is a person — "Write to security@lake8.dev from the
+    /// email on the licence." The server owns both the number and the address,
+    /// so the client shows its sentence rather than keeping a copy that would
+    /// go stale the next time either changes. Never switch on it.
+    /// </summary>
+    public string? ServerMessage { get; }
+
     /// <summary>422 — the body was malformed and never reached the handler.</summary>
     public bool IsMalformedRequest => Status == HttpStatusCode.UnprocessableEntity;
 
     internal static LicenseApiException FromResponse(HttpStatusCode status, string body)
     {
         string code = "", reason = "", error = "";
-        string? nextAvailable = null;
+        string? nextAvailable = null, serverMessage = null;
         bool? sameLicence = null;
 
         try
@@ -120,6 +135,12 @@ public sealed class LicenseApiException : Exception
             if (root.TryGetProperty("stessa_licenza", out var sl)
                 && sl.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 sameLicence = sl.GetBoolean();
+
+            // Only a non-blank string: it goes in front of the user verbatim.
+            if (root.TryGetProperty("message", out var m)
+                && m.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(m.GetString()))
+                serverMessage = m.GetString();
         }
         catch (JsonException)
         {
@@ -131,7 +152,7 @@ public sealed class LicenseApiException : Exception
         var suffix = string.IsNullOrEmpty(reason) ? "" : $" ({reason})";
         return new LicenseApiException(
             $"HTTP {(int)status} {code}: {text}{suffix}", status, code,
-            string.IsNullOrEmpty(reason) ? null : reason, nextAvailable, sameLicence);
+            string.IsNullOrEmpty(reason) ? null : reason, nextAvailable, sameLicence, serverMessage);
     }
 
     private static string Excerpt(string body)
@@ -217,7 +238,7 @@ public static class LicenseErrorCodes
     public const string IdentityInUse = "IDENTITY_IN_USE";
 
     /// <summary>429 from <c>rekey/start</c> as well as <c>rekey/finish</c>: one
-    /// rekey per licence per 365 days, counted apart from the three transfers.
+    /// rekey per licence per 365 days, counted apart from the two transfers.
     /// <c>next_available</c> says when. Checked at start on purpose, so a wizard
     /// stops before it erases a working dongle for nothing.</summary>
     public const string RekeyRateLimit = "REKEY_RATE_LIMIT";

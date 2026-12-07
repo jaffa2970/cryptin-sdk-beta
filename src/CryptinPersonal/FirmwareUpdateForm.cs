@@ -8,7 +8,7 @@ namespace CryptinPersonal;
 ///
 /// Before this the only way to put new firmware on a beta dongle was Transfer
 /// license: a full reflash that wipes the keys, the 24 words typed back in, and
-/// one of the three yearly transfers spent on an update that was nobody's fault.
+/// one of the yearly transfers (three then, two since 2026-11-28) spent on an update that was nobody's fault.
 /// The updater's <c>update-app</c> writes from 0xE000 on and leaves nvs alone, so
 /// the seed, the PIN, K_attestation and the licence token all stay; the server
 /// is never asked. Its guards live in the updater, not here: it reads the

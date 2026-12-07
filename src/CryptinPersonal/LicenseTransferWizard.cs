@@ -310,9 +310,10 @@ internal sealed class LicenseTransferWizard : Form
                     "will not encrypt anything new.\n\n" +
                     "If the old dongle still works and you want a spare alongside it, close this and " +
                     "use Backup dongle instead. That one keeps both.\n\n" +
-                    "Three transfers per license per year, counted over the last 365 days rather " +
+                    "Two transfers per license per year, counted over the last 365 days rather " +
                     "than per calendar year. If you have used them up the server says the date the " +
-                    "oldest one falls out of the window.\n\n" +
+                    "oldest one falls out of the window; before then, write to security@lake8.dev " +
+                    "from the email on the license.\n\n" +
                     "It costs nothing. Renewal is separate: a transfer moves the license, it does " +
                     "not extend it.",
             },
@@ -570,8 +571,8 @@ internal sealed class LicenseTransferWizard : Form
                     "is your old dongle's PIN — both come from the seed, so nothing new has to be " +
                     "remembered.\n\n" +
                     "Nothing has been asked of the license server yet, and nothing will be until the " +
-                    "last step. A chip programmed here and abandoned costs one of your three " +
-                    "transfers nothing.\n\n" +
+                    "last step. A chip programmed here and abandoned does not use up either of " +
+                    "your two transfers.\n\n" +
                     "If the seed cannot be loaded automatically you get the manual steps, and they " +
                     "still work: 'recover' lives on the serial console and has no HID equivalent.",
             },
@@ -869,8 +870,8 @@ internal sealed class LicenseTransferWizard : Form
 
         // The licence has moved on the server by now, whatever happens next. So
         // the pending record goes first: leaving it would offer to redo a
-        // transfer that is done, and doing it twice would spend a second one of
-        // three for nothing.
+        // transfer that is done, and doing it twice would spend the second of
+        // the two for nothing.
         _settings.PendingTransfer = null;
         // The server voids any open rekey ticket of the licence on a transfer
         // (report 41afc3fd): the ticket belonged to the chip that was main at
@@ -893,7 +894,7 @@ internal sealed class LicenseTransferWizard : Form
         // The chip refuses to encrypt without a token it accepts, so the JWT the
         // server just issued has to reach it. Reported rather than thrown: the
         // transfer succeeded, and a user told "transfer failed" here would try
-        // again and spend another of their three.
+        // again and spend the other of their two.
         var landed = true;
         var why = "";
         if (!expired)
@@ -947,15 +948,23 @@ internal sealed class LicenseTransferWizard : Form
     /// Here the same field means something else — a rolling 365-day window, not
     /// a calendar year — so the sentence around it says which, rather than
     /// borrowing the backup wording and being subtly wrong.
+    ///
+    /// The rate limit ends on the server's own <c>message</c>, verbatim, when it
+    /// sends one (since 2026-11-28): the limit went from three to two that day,
+    /// and past it the next step is the support address. The number is not
+    /// repeated in our sentence, so a server that changes it again cannot leave
+    /// the window contradicting itself.
     /// </summary>
     private static string Describe(LicenseApiException e) => e.Code switch
     {
         LicenseErrorCodes.RecoveryRateLimit =>
-            "This license has already been transferred three times in the last 365 days. " +
+            "This license has used all its transfers for the last 365 days. " +
             (e.NextAvailable is { Length: > 0 } when_
                 ? $"The oldest of them falls out of the window on {when_}, and another becomes " +
                   "possible then."
-                : "The server did not say when the next one opens."),
+                : "The server did not say when the next one opens.") +
+            "\n\n" +
+            (e.ServerMessage ?? "Before then, write to security@lake8.dev from the email on the license."),
 
         // The one that actually means "wrong words", and the only check there is:
         // the server finds the licence from K_identity and nothing else.
@@ -985,18 +994,18 @@ internal sealed class LicenseTransferWizard : Form
         // problem. True is not really a failure: the user already owns the
         // answer and is standing in the wrong wizard. False is a chip they
         // cannot use. And no recovery is spent either way — worth saying,
-        // because "409" on the third of three reads like a loss.
+        // because "409" on the second of two reads like a loss.
         LicenseErrorCodes.AlreadyRegistered when e.SameLicence == true =>
             "Good news: this chip is already the registered backup of this license, so it is " +
             "authorized and works right now.\n\n" +
             "You do not need a transfer at all. Close this window, plug it in, and carry on — " +
-            "that is what a backup is for. None of your three transfers has been used.\n\n" +
+            "that is what a backup is for. Neither of your two transfers has been used.\n\n" +
             "Prepare a different chip only if you want a second dongle beside this one.",
 
         LicenseErrorCodes.AlreadyRegistered when e.SameLicence == false =>
             "This chip is the registered backup of a different license, and one chip cannot " +
             "cover two.\n\n" +
-            "Use a spare board instead. Nothing has been spent: your three transfers are " +
+            "Use a spare board instead. Nothing has been spent: your two transfers are " +
             "untouched.",
 
         // The flag is missing, so say what covers both.

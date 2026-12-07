@@ -46,7 +46,7 @@ internal static class Program
     /// does not parse is a hard stop, never a quiet fall back to production.
     ///
     /// Falling back is how someone who meant to reach the clone spends one of a
-    /// real licence's three recoveries on a typo, and gets it back in a year.
+    /// real licence's two recoveries on a typo, and gets it back in a year.
     /// </summary>
     /// <returns>null when the endpoint is settled, or the reason it is not.</returns>
     private static string? ResolveEndpoint()
@@ -359,10 +359,11 @@ internal static class Program
                 // finestra e' mobile su 365 giorni, quindi la data e' ancora
                 // meno ricostruibile a mano.
                 LicenseErrorCodes.RecoveryRateLimit =>
-                    "  Limite di 3 recovery per licenza ogni 365 giorni, finestra mobile.\n" +
+                    "  Limite di recovery per licenza ogni 365 giorni (2 dal 28/11), finestra mobile.\n" +
                     (e.NextAvailable is { Length: > 0 } when_
                         ? $"  Prossima possibile: {when_}."
-                        : "  Il server non ha detto quando si riapre."),
+                        : "  Il server non ha detto quando si riapre.") +
+                    (e.ServerMessage is { } msg ? $"\n  Server: {msg}" : ""),
                 LicenseErrorCodes.InvalidReason =>
                     "  Motivo non riconosciuto.",
                 _ => "",

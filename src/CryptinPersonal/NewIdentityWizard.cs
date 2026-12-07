@@ -248,7 +248,7 @@ internal sealed class NewIdentityWizard : Form
                 "keep them until nothing you need is encrypted with it;\n" +
                 "• a registered backup dongle carries the old seed, so it stops counting. " +
                 "Registering a new one is free again this year;\n" +
-                "• the expiry date does not change. This does not use one of your three " +
+                "• the expiry date does not change. This does not use one of your two " +
                 "transfers: it has its own limit, once a year.\n\n" +
                 "Next asks the license server to hold the license for the move. Nothing changes " +
                 "on the license or on the dongle yet, and you can stop here.",
@@ -790,7 +790,7 @@ internal sealed class NewIdentityWizard : Form
                           "If no dialog appears, unplug the dongle, wait about ten seconds and plug it back " +
                           "in: Windows can leave the old device instance behind after programming.\n\n")) +
                 "This is the step that moves the license. It uses the once-a-year allowance for a " +
-                "new identity, not one of your three transfers.",
+                "new identity, not one of your two transfers.",
         });
     }
 
@@ -942,7 +942,7 @@ internal sealed class NewIdentityWizard : Form
         "The server stopped holding the license for this move: the ticket has expired. The license " +
         "is still on the OLD identity, and nothing has been spent.\n\n" +
         "To start again, the dongle has to carry the old identity: rebuild it from the OLD 24 words " +
-        "with Transfer license (that uses one of your three transfers), then use New identity again.";
+        "with Transfer license (that uses one of your two transfers), then use New identity again.";
 
     private int _backupsRemoved;
 

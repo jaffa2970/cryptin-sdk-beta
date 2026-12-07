@@ -528,7 +528,7 @@ internal sealed class SetupWizard : Form
                 ShowLicenceBody(
                     "A license exists for this seed, but on another chip. Three ways forward:\n\n" +
                     "\u2022 The old dongle is broken, lost or stolen \u2014 close this and use " +
-                    "Transfer license in the main window. Free, three times a year, and the " +
+                    "Transfer license in the main window. Free, twice a year, and the " +
                     "license ends up on this chip.\n" +
                     "\u2022 The old dongle still works and you want both \u2014 use Backup dongle " +
                     "instead, starting from that one. Free, once a year, and both keep working.\n" +

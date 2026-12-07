@@ -59,7 +59,41 @@ internal static class Program
 
         var writerFailed = RunWriter(here, manifest, secret);
         var seedFailed = RunSeedVectors(here);
-        return fail > 0 || writerFailed || seedFailed ? 1 : 0;
+        var parserFailed = RunErrorParser();
+        return fail > 0 || writerFailed || seedFailed || parserFailed ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Not a file format, but the one other piece of the SDK that can be checked
+    /// with no dongle and no server: the error parser, on the body the licence
+    /// server really sends. The 429 is copied from app/routers/attestation.py at
+    /// server-licence 9a55a25 (2026-11-29), after the limit went to two.
+    /// </summary>
+    /// <returns>true if anything failed.</returns>
+    private static bool RunErrorParser()
+    {
+        Console.WriteLine("\nParser degli errori del license server:");
+        const string body429 =
+            "{\"error\": \"Limite recovery raggiunto\", \"code\": \"RECOVERY_RATE_LIMIT\", " +
+            "\"recoveries_this_year\": 2, \"next_available\": \"2027-03-01\", " +
+            "\"message\": \"Recovery limit reached (2 per year). Write to security@lake8.dev " +
+            "from the email on the licence.\"}";
+        var e = CryptinSDK.Licensing.LicenseApiException.FromResponse((System.Net.HttpStatusCode)429, body429);
+        var ok = e.Code == CryptinSDK.Licensing.LicenseErrorCodes.RecoveryRateLimit
+                 && e.NextAvailable == "2027-03-01"
+                 && e.ServerMessage == "Recovery limit reached (2 per year). Write to " +
+                                       "security@lake8.dev from the email on the licence.";
+        var passed = ok ? Ok("429 RECOVERY_RATE_LIMIT", $"code, next_available e message letti")
+                        : Fail("429 RECOVERY_RATE_LIMIT", $"code={e.Code} next={e.NextAvailable} message={e.ServerMessage}");
+
+        // A body without `message` must leave it null, not empty: the wizard
+        // falls back on its own sentence only when the server said nothing.
+        var old = CryptinSDK.Licensing.LicenseApiException.FromResponse((System.Net.HttpStatusCode)429,
+            "{\"error\": \"x\", \"code\": \"RECOVERY_RATE_LIMIT\", \"message\": \"  \"}");
+        passed &= old.ServerMessage is null
+            ? Ok("429 senza message", "ServerMessage null")
+            : Fail("429 senza message", $"ServerMessage='{old.ServerMessage}'");
+        return !passed;
     }
 
     /// <summary>

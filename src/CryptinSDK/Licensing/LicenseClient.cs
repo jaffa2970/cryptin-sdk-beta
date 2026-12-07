@@ -136,6 +136,15 @@ public sealed class LicenseClient : IDisposable
         // went wrong.
         ArgumentException.ThrowIfNullOrWhiteSpace(product);
 
+        // Since d057492 (2026-11-28) the server compares both EXACTLY, no trim:
+        // " personal-beta-v1" is an SKU outside the catalogue and "BETA-2026 " is
+        // 402 BETA_INVALID_CODE. Today every caller passes a constant or what the
+        // server itself returned, but a session id also round-trips through the
+        // settings file, and this is the one place every caller goes through.
+        // Before the beta check below, so a padded beta SKU is still recognised.
+        product = product.Trim();
+        stripeSessionId = stripeSessionId?.Trim();
+
         // The beta is the one SKU with nothing to pay for, so it is the one SKU
         // allowed through without a session. Conditioning on the product rather
         // than dropping the check keeps a forgotten session id an exception here
@@ -235,8 +244,10 @@ public sealed class LicenseClient : IDisposable
     /// K_attestation is never sent — it is gone, which is the situation this
     /// endpoint is for.
     ///
-    /// Rate-limited to <c>CRYPTIN_RECOVERY_MAX_YEAR</c> = 3 per licence per 365
-    /// days, on a rolling window.
+    /// Rate-limited to <c>CRYPTIN_RECOVERY_MAX_YEAR</c> = 2 per licence per 365
+    /// days, on a rolling window (3 until 2026-11-28). Past it the 429 carries a
+    /// <c>message</c> pointing at support: see
+    /// <see cref="LicenseApiException.ServerMessage"/>.
     /// </summary>
     /// <param name="dongle">The rebuilt chip, connected and unlocked.</param>
     /// <param name="reason">Why. Anything the server does not recognise is
@@ -345,6 +356,7 @@ public sealed class LicenseClient : IDisposable
         if (string.IsNullOrWhiteSpace(stripeSessionId))
             throw new ArgumentException("every renewal needs a fresh Checkout Session",
                 nameof(stripeSessionId));
+        stripeSessionId = stripeSessionId.Trim();   // exact match on the server, see ActivateAsync
 
         var renewed = await OnceMoreOnAsync(LicenseErrorCodes.ConcurrentRetry, ConcurrentRetryPause,
             async () =>

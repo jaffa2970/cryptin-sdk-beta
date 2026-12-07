@@ -219,6 +219,9 @@ internal sealed class LicenseTransferWizard : Form
         switch (_step)
         {
             case 1:
+                // Before the 24 words are typed, not only before the flash: if
+                // the limit is reached there is nothing for them to do here.
+                if (await StopForRecoveryLimitAsync()) return;
                 Show(2);
                 return;
 
@@ -614,6 +617,55 @@ internal sealed class LicenseTransferWizard : Form
         return -1;
     }
 
+    /// <summary>
+    /// Stops the wizard before it erases anything when the server says the
+    /// licence of the dongle connected now has no transfer left.
+    ///
+    /// Measured on γ on 2026-12-07: with the licence at 2 of 2, "same dongle"
+    /// rebuilt the chip — wiping the K_attestation the licence is bound to — and
+    /// only then did /api/recovery answer 429. The working dongle stopped
+    /// encrypting until the window opened again. New identity never had this
+    /// problem: rekey/start checks its own limit before the chip is touched.
+    /// Since licence server e46ddc1 the 200 of /api/verify carries the count,
+    /// and this is the matching check for transfers.
+    ///
+    /// True only on a definite answer. Locked or absent dongle, offline, older
+    /// server, any other licence state: false, and the wizard goes on as it did
+    /// before — the 429 at the last step is still there as the net. A dongle
+    /// that is lost or broken cannot be asked, and there is nothing on it to
+    /// protect.
+    /// </summary>
+    private async Task<bool> StopForRecoveryLimitAsync()
+    {
+        LicenseStatus status;
+        try
+        {
+            using var client = new LicenseClient(LicenseEndpoint.BaseUrl);
+            status = await Task.Run(() => client.VerifyAsync(_dongle));
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+
+        if (status is not { IsUsable: true, RecoveryLimitReached: true }) return false;
+
+        var when = status.RecoveryNextAvailable is { } d
+            ? $"The oldest of them falls out of the window on {d:yyyy-MM-dd}, and another becomes " +
+              "possible then."
+            : "The server did not say when the next one opens.";
+        MessageBox.Show(this,
+            "The license of the dongle connected now has used all its transfers for the last " +
+            "365 days. " + when + "\n\n" +
+            "Nothing was erased: that dongle still works, and keeps working. Rebuilding a chip " +
+            "now would wipe the key the license is tied to, and the server would then refuse to " +
+            "move the license onto it.\n\n" +
+            "If the dongle is lost or broken and you need a transfer before then, write to " +
+            "security@lake8.dev from the email on the license.",
+            "No transfer left", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        return true;
+    }
+
     /// <summary>Twin of the backup wizard's, and the warning is if anything more
     /// pointed here: the user is standing in front of this wizard because a
     /// dongle was lost, so the chance that the chip in the socket is the one
@@ -666,6 +718,11 @@ internal sealed class LicenseTransferWizard : Form
         _flashProgress!.Value = 0;
         try
         {
+            // Again here, because this is the line that matters: past it the
+            // chip is erased. A transfer could have been spent elsewhere since
+            // step 1.
+            if (await StopForRecoveryLimitAsync()) return;
+
             var updater = new UpdaterProcess();
             var progress = new Progress<int>(p => _flashProgress.Value = Math.Clamp(p, 0, 100));
             var result = await updater.FirstFlashAsync(port.PortName, progress);

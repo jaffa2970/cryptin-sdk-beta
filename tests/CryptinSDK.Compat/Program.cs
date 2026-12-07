@@ -93,6 +93,32 @@ internal static class Program
         passed &= old.ServerMessage is null
             ? Ok("429 senza message", "ServerMessage null")
             : Fail("429 senza message", $"ServerMessage='{old.ServerMessage}'");
+
+        // The 200 of /api/verify since server e46ddc1 (2026-12-07), bodies from
+        // its report (Tartufo e996d3c5), JWT left out as there. Three cases the
+        // Transfer wizard tells apart: below the limit, at it, and an older
+        // server that sends none of the fields — which must read as "do not
+        // know", never as "limit reached".
+        var below = CryptinSDK.Licensing.LicenseClient.ParseVerifyOk(
+            "{\"status\": \"valid\", \"expires_at\": \"2027-03-31T23:59:59Z\", \"recoveries_this_year\": 0, " +
+            "\"recovery_max_year\": 2, \"recovery_next_available\": null}");
+        passed &= below is { RecoveriesThisYear: 0, RecoveryMaxYear: 2, RecoveryNextAvailable: null, RecoveryLimitReached: false }
+            ? Ok("verify 200 sotto il limite", "0/2, next null, limite non raggiunto")
+            : Fail("verify 200 sotto il limite", $"{below.RecoveriesThisYear}/{below.RecoveryMaxYear} next={below.RecoveryNextAvailable}");
+
+        var full = CryptinSDK.Licensing.LicenseClient.ParseVerifyOk(
+            "{\"status\": \"valid\", \"expires_at\": \"2027-03-31T23:59:59Z\", \"recoveries_this_year\": 2, " +
+            "\"recovery_max_year\": 2, \"recovery_next_available\": \"2027-12-07\"}");
+        passed &= full is { RecoveriesThisYear: 2, RecoveryMaxYear: 2, RecoveryLimitReached: true }
+                  && full.RecoveryNextAvailable == new DateOnly(2027, 12, 7)
+            ? Ok("verify 200 al limite", "2/2, next 2027-12-07, limite raggiunto")
+            : Fail("verify 200 al limite", $"{full.RecoveriesThisYear}/{full.RecoveryMaxYear} next={full.RecoveryNextAvailable}");
+
+        var older = CryptinSDK.Licensing.LicenseClient.ParseVerifyOk(
+            "{\"status\": \"valid\", \"expires_at\": \"2027-03-31T23:59:59Z\"}");
+        passed &= older is { RecoveriesThisYear: null, RecoveryMaxYear: null, RecoveryLimitReached: false }
+            ? Ok("verify 200 server vecchio", "campi assenti = non so")
+            : Fail("verify 200 server vecchio", $"{older.RecoveriesThisYear}/{older.RecoveryMaxYear}");
         return !passed;
     }
 

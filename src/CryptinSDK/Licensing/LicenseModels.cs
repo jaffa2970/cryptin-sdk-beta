@@ -418,6 +418,32 @@ public sealed record LicenseStatus
     /// </summary>
     public string? Product { get; init; }
 
+    /// <summary>
+    /// Transfers (<c>/api/recovery</c>) spent in the last 365 days, from the 200
+    /// of <c>/api/verify</c> since licence server <c>e46ddc1</c> (2026-12-07).
+    /// Null when the server did not say, i.e. an older server: "do not know",
+    /// not "none".
+    ///
+    /// A pre-check only. It exists so the Transfer wizard can stop before it
+    /// erases a working dongle: rebuilding the chip wipes the K_attestation the
+    /// licence is bound to, and a licence already at its limit found out from
+    /// the 429 of <c>/api/recovery</c> with the dongle already gone (measured on
+    /// γ, 2026-12-07). The count that decides is still the server's, at recovery.
+    /// </summary>
+    public int? RecoveriesThisYear { get; init; }
+
+    /// <summary>The server's <c>CRYPTIN_RECOVERY_MAX_YEAR</c>, when it said so.</summary>
+    public int? RecoveryMaxYear { get; init; }
+
+    /// <summary>When the oldest transfer leaves the window — set only when the
+    /// limit is reached, the same date the 429 would give.</summary>
+    public DateOnly? RecoveryNextAvailable { get; init; }
+
+    /// <summary>True only when the server has said the limit is reached. False
+    /// when it is not reached <em>and</em> when the server did not say.</summary>
+    public bool RecoveryLimitReached =>
+        RecoveriesThisYear is { } used && RecoveryMaxYear is { } max && used >= max;
+
     public bool IsUsable => State is LicenseState.Valid or LicenseState.InGracePeriod;
 }
 
@@ -452,6 +478,12 @@ internal sealed record VerifyResponse
     [JsonPropertyName("jwt")] public string? Jwt { get; init; }
     [JsonPropertyName("in_revoca")] public bool InRevoca { get; init; }
     [JsonPropertyName("data_scadenza_grazia")] public DateTimeOffset? GraceUntil { get; init; }
+
+    // Since licence server e46ddc1 (2026-12-07): always present on a new server,
+    // next_available null below the limit. Absent = older server.
+    [JsonPropertyName("recoveries_this_year")] public int? RecoveriesThisYear { get; init; }
+    [JsonPropertyName("recovery_max_year")] public int? RecoveryMaxYear { get; init; }
+    [JsonPropertyName("recovery_next_available")] public string? RecoveryNextAvailable { get; init; }
 }
 
 /// <summary>What the server actually stored, after precedence, truncation and

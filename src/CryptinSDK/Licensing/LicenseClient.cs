@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 lake8.dev
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -472,6 +473,30 @@ public sealed class LicenseClient : IDisposable
     /// as a <see cref="LicenseStatus"/>, not as exceptions — they are answers,
     /// and a user interface has to draw all four.
     /// </summary>
+    /// <summary>
+    /// The 200 of <c>/api/verify</c>, as a <see cref="LicenseStatus"/>. Apart from
+    /// the HTTP call so the Compat gate can run it on the server's real body with
+    /// no dongle and no network.
+    /// </summary>
+    internal static LicenseStatus ParseVerifyOk(string body)
+    {
+        var ok = JsonSerializer.Deserialize<VerifyResponse>(body, Json)
+                 ?? throw new LicenseProtocolException("/api/verify answered 200 with an empty body");
+
+        return new LicenseStatus
+        {
+            State = ok.InRevoca ? LicenseState.InGracePeriod : LicenseState.Valid,
+            ExpiresAt = ok.ExpiresAt,
+            Jwt = ok.Jwt,
+            GraceUntil = ok.GraceUntil,
+            Product = JwtClaim(ok.Jwt, "product"),
+            RecoveriesThisYear = ok.RecoveriesThisYear,
+            RecoveryMaxYear = ok.RecoveryMaxYear,
+            RecoveryNextAvailable = DateOnly.TryParseExact(ok.RecoveryNextAvailable, "yyyy-MM-dd",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var next) ? next : null,
+        };
+    }
+
     public async Task<LicenseStatus> VerifyAsync(CryptinDongle dongle, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(dongle);
@@ -489,20 +514,7 @@ public sealed class LicenseClient : IDisposable
             .PostAsJsonAsync("/api/verify", request, Json, ct).ConfigureAwait(false);
         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
 
-        if (response.IsSuccessStatusCode)
-        {
-            var ok = JsonSerializer.Deserialize<VerifyResponse>(body, Json)
-                     ?? throw new LicenseProtocolException("/api/verify answered 200 with an empty body");
-
-            return new LicenseStatus
-            {
-                State = ok.InRevoca ? LicenseState.InGracePeriod : LicenseState.Valid,
-                ExpiresAt = ok.ExpiresAt,
-                Jwt = ok.Jwt,
-                GraceUntil = ok.GraceUntil,
-                Product = JwtClaim(ok.Jwt, "product"),
-            };
-        }
+        if (response.IsSuccessStatusCode) return ParseVerifyOk(body);
 
         var failure = LicenseApiException.FromResponse(response.StatusCode, body);
         var state = failure.Code switch
